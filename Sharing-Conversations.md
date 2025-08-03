@@ -1,6 +1,6 @@
 # Sharing Conversations
 
-This feature allows users to share their conversations with the outside world. Shared conversations are publicly accessible and read-only, with signatures verified to ensure authenticity.
+This feature allows users to share their conversations with the outside world. Shared conversations can be either public (visible in listings) or private (accessible only via direct URL), with signatures verified to ensure authenticity.
 
 ## API Endpoints
 
@@ -25,6 +25,7 @@ Creates a new shared conversation. Requires authentication.
   }[];
   title: string;        // Title for the shared conversation
   description?: string; // Optional description
+  visibility: string;   // 'PUBLIC' or 'PRIVATE'
 }
 ```
 
@@ -39,6 +40,7 @@ Creates a new shared conversation. Requires authentication.
   createdAt: string;    // ISO timestamp
   messages: string;     // JSON string of messages with signatures
   views: number;        // View count
+  visibility: string;   // 'PUBLIC' or 'PRIVATE'
 }
 ```
 
@@ -48,7 +50,7 @@ Creates a new shared conversation. Requires authentication.
 GET /api/share?page=1&limit=50
 ```
 
-Lists shared conversations with pagination. Public endpoint.
+Lists public shared conversations with pagination. Private conversations are not included in the listing.
 
 #### Query Parameters
 
@@ -67,13 +69,14 @@ Lists shared conversations with pagination. Public endpoint.
     createdAt: string;
     messages: string;
     views: number;
+    visibility: string;
     owner: {
       id: string;
       email: string;
       // Other user fields...
     };
   }[];
-  total: number; // Total number of shared conversations
+  total: number; // Total number of public shared conversations
 }
 ```
 
@@ -83,7 +86,7 @@ Lists shared conversations with pagination. Public endpoint.
 GET /api/share/:id
 ```
 
-Retrieves a specific shared conversation by ID. Public endpoint.
+Retrieves a specific shared conversation by ID. Works for both public and private conversations.
 
 #### Response
 
@@ -96,6 +99,7 @@ Retrieves a specific shared conversation by ID. Public endpoint.
   createdAt: string;
   messages: string;
   views: number;
+  visibility: string;
   owner: {
     id: string;
     email: string;
@@ -103,6 +107,38 @@ Retrieves a specific shared conversation by ID. Public endpoint.
   };
 }
 ```
+
+### Delete a Shared Conversation
+
+```http
+DELETE /api/share/:id
+```
+
+Deletes a shared conversation. Requires authentication and can only be performed by the original sharer.
+
+#### Response Codes
+
+- `200`: Successfully deleted
+- `401`: Authentication required
+- `403`: Not the original sharer
+- `404`: Shared conversation not found
+
+#### Response
+
+```typescript
+{
+  message: string; // Success message
+}
+```
+
+## Visibility Levels
+
+Shared conversations can have two visibility levels:
+
+- `PUBLIC`: The conversation appears in the shared conversations listing and is accessible via direct URL
+- `PRIVATE`: The conversation is only accessible via direct URL and does not appear in listings
+
+This allows users to share conversations privately with specific people while keeping them hidden from the public listing.
 
 ## Message Signatures
 
@@ -121,7 +157,9 @@ This ensures that shared conversations are authentic and haven't been tampered w
 - All endpoints are rate-limited to prevent abuse
 - Message signatures are verified to ensure authenticity
 - Shared conversations are read-only
+- Only the original sharer can delete their shared conversations
 - View counts are tracked for each shared conversation
+- Private conversations are only accessible via direct URL
 
 ## Frontend Integration
 
@@ -129,22 +167,30 @@ The frontend should:
 
 1. Add a share button to conversations
 2. Collect all messages and their signatures when sharing
-3. Send the share request with title and optional description
+3. Send the share request with title, visibility, and optional description
 4. Provide a UI for viewing shared conversations
 5. Add functionality to copy a shared conversation to a new chat
+6. Allow users to choose visibility when sharing
+7. Only display public conversations in the shared conversations list
 
 ## Database Schema
 
 ```prisma
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
 model SharedChat {
-  id          String   @id @default(uuid())
+  id          String     @id @default(uuid())
   ownerId     String
-  owner       User     @relation(fields: [ownerId], references: [id])
+  owner       User       @relation(fields: [ownerId], references: [id])
   title       String
   description String?
-  createdAt   DateTime @default(now())
-  messages    String   // JSON blob containing messages with their signatures
-  views       Int      @default(0)
+  createdAt   DateTime   @default(now())
+  messages    String     // JSON blob containing messages with their signatures
+  views       Int        @default(0)
+  visibility  Visibility @default(PUBLIC)
 }
 ```
 
